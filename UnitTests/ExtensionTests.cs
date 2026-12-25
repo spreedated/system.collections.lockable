@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 using System.Collections.Generic;
 using System.Collections.Lockable;
 using System.Linq;
@@ -8,139 +8,74 @@ namespace UnitTests
     [TestFixture]
     public class ExtensionTests
     {
-        private string[] testStrings;
+        private static readonly string[] Values = ["Hello", "World", "!"];
 
-        [SetUp]
-        public void SetUp()
+        [Test]
+        public void ListCopiesTheSource()
         {
-            testStrings = new string[] { "Hello", "World", "!" };
+            var source = new List<string>(Values);
+            var list = source.ToLockableList();
+            list.Lock();
+            source.Clear();
+            Assert.That(list, Is.EqualTo(Values));
         }
 
         [Test]
-        public void ListTests()
+        public void HashSetKeepsDistinctValues()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-
-            LockableList<string> llist = list.ToLockableList();
-
-            Assert.AreEqual(3, llist.Count);
-
-            Assert.IsTrue(llist.Intersect<string>(testStrings).Any());
+            Assert.That(Values.Append("Hello").ToLockableHashSet(), Is.EquivalentTo(Values));
         }
 
         [Test]
-        public void HashSetTests()
+        public void LinkedListEnumeratesOnceAndPreservesOrder()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-            list.Add("Hello");
+            int passes = 0;
+            IEnumerable<string> Source()
+            {
+                passes++;
+                foreach (var value in Values) yield return value;
+            }
 
-            LockableHashSet<string> llist = list.ToLockableHashSet();
-
-            Assert.AreEqual(3, llist.Count);
-
-            Assert.IsTrue(llist.Intersect<string>(testStrings).Any());
+            var list = Source().ToLockableLinkedList();
+            Assert.That(passes, Is.EqualTo(1));
+            Assert.That(list, Is.EqualTo(Values));
+            Assert.That(list.First.Value, Is.EqualTo(Values[0]));
+            Assert.That(list.Last.Value, Is.EqualTo(Values[^1]));
         }
 
         [Test]
-        public void LinkedListTests()
+        public void EmptyLinkedListHasNoNodes()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-            list.Add("Another");
-            list.Add("Test");
-            list.Add("Here");
-            list.Add("Sequence");
-
-            LockableLinkedList<string> llist = list.ToLockableLinkedList();
-
-            Assert.AreEqual(7, llist.Count);
-
-            Assert.IsTrue(llist.Intersect<string>(testStrings).Any());
-
-            Assert.AreEqual("Hello", llist.First.Value);
-            Assert.AreEqual("Sequence", llist.Last.Value);
+            var list = Enumerable.Empty<string>().ToLockableLinkedList();
+            Assert.That(list, Is.Empty);
+            Assert.That(list.First, Is.Null);
+            Assert.That(list.Last, Is.Null);
         }
 
         [Test]
-        public void QueueTests()
+        public void QueuePreservesInputOrder()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-            list.Add("Another");
-            list.Add("Test");
-            list.Add("Here");
-            list.Add("Sequence");
-
-            LockableQueue<string> llist = list.ToLockableQueue();
-
-            Assert.AreEqual(7, llist.Count);
-
-            Assert.IsTrue(llist.Intersect<string>(testStrings).Any());
-
-            Assert.AreEqual("Hello", llist.Peek());
-
-            Assert.AreEqual("Hello", llist.Dequeue());
-            Assert.AreEqual("World", llist.Dequeue());
-            Assert.AreEqual("!", llist.Dequeue());
-            Assert.AreEqual("Another", llist.Dequeue());
-
-            Assert.AreEqual(3, llist.Count);
+            var queue = Values.ToLockableQueue();
+            Assert.That(queue, Is.EqualTo(Values));
+            foreach (var value in Values) Assert.That(queue.Dequeue(), Is.EqualTo(value));
         }
 
         [Test]
-        public void StackTests()
+        public void StackReversesInputOrder()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-            list.Add("Another");
-            list.Add("Test");
-            list.Add("Here");
-            list.Add("Sequence");
-
-            LockableStack<string> llist = list.ToLockableStack();
-
-            Assert.AreEqual(7, llist.Count);
-
-            Assert.IsTrue(llist.Intersect<string>(testStrings).Any());
-
-            Assert.AreEqual("Sequence", llist.Peek());
-
-            Assert.AreEqual("Sequence", llist.Pop());
-            Assert.AreEqual("Here", llist.Pop());
-            Assert.AreEqual("Test", llist.Pop());
-            Assert.AreEqual("Another", llist.Pop());
-
-            Assert.AreEqual(3, llist.Count);
+            var stack = Values.ToLockableStack();
+            Assert.That(stack, Is.EqualTo(Values.Reverse()));
+            foreach (var value in Values.Reverse()) Assert.That(stack.Pop(), Is.EqualTo(value));
         }
 
         [Test]
-        public void DictionaryTests()
+        public void DictionaryUsesOriginalIndicesOfDistinctValuesIncludingNull()
         {
-            List<string> list = new();
-            list.AddRange(testStrings);
-            list.Add("Another");
-            list.Add("Another");
-            list.Add("Test");
-            list.Add("Test");
-            list.Add("Here");
-            list.Add("Here");
-            list.Add("Sequence");
-            list.Add("Sequence");
-
-            LockableDictionary<int, string> llist = list.ToLockableDictionary();
-
-            Assert.AreEqual(7, llist.Count);
-
-            Assert.AreEqual("Hello", llist.Values.ToArray()[0]);
-            Assert.AreEqual("Sequence", llist.Values.ToArray()[llist.Count - 1]);
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-
+            var dictionary = new[] { "one", null, "one", "two", null }.ToLockableDictionary();
+            Assert.That(dictionary.Count, Is.EqualTo(3));
+            Assert.That(dictionary[0], Is.EqualTo("one"));
+            Assert.That(dictionary[1], Is.Null);
+            Assert.That(dictionary[3], Is.EqualTo("two"));
         }
     }
 }

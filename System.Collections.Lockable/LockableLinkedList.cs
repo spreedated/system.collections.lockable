@@ -1,101 +1,296 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace System.Collections.Lockable
 {
-    public class LockableLinkedList<T> : LinkedList<T>, IObjectLockWritable
+    /// <summary>A doubly linked list whose nodes respect the current write protection.</summary>
+    /// <remarks>Writes throw InvalidOperationException while protected. Reads and enumeration are unsynchronized.</remarks>
+    [DebuggerDisplay("Count = {Count}, IsLocked = {IsLocked}")]
+    public sealed class LockableLinkedList<T> : ObjectLockWritable, ICollection<T>, IReadOnlyCollection<T>
     {
-        #region Inherit ObjectLock
-        private readonly ObjectLockWritable ObjectLock = new();
-        public bool IsLocked
+        // Use the framework's node membership for navigation, removal and transfers between lists.
+        internal sealed class Storage(LockableLinkedList<T> owner) : LinkedList<LockableLinkedListNode<T>>
         {
-            get
+            internal LockableLinkedList<T> Owner
             {
-                return this.ObjectLock.IsLocked;
+                get
+                {
+                    return owner;
+                }
             }
         }
 
-        public string UnlockReason
+        private readonly Storage items;
+
+        /// <summary>Creates an empty, writable collection.</summary>
+        public LockableLinkedList() => this.items = new(this);
+
+        /// <summary>Copies the sequence in enumeration order to a writable collection.</summary>
+        public LockableLinkedList(IEnumerable<T> collection) : this()
+        {
+            ArgumentNullException.ThrowIfNull(collection);
+            foreach (var value in collection) this.items.AddLast(new LockableLinkedListNode<T>(value).Link);
+        }
+
+        /// <summary>Gets the number of elements in the collection.</summary>
+        public int Count
         {
             get
             {
-                return this.ObjectLock.UnlockReason;
+                return this.items.Count;
             }
         }
-        public void SimpleLock()
+
+        /// <summary>Gets whether the collection currently rejects writes.</summary>
+        public bool IsReadOnly
         {
-            this.ObjectLock.SimpleLock();
+            get
+            {
+                return this.IsLocked;
+            }
         }
 
-        public bool SimpleUnlock(string reason)
+        /// <summary>Gets the first node, or null if the list is empty.</summary>
+        public LockableLinkedListNode<T> First
         {
-            return this.ObjectLock.SimpleUnlock(reason);
+            get
+            {
+                return this.items.First?.Value;
+            }
         }
 
-        public void Lock(byte[] key, byte[] salt, int distractionBefore = 47, int distractionAfter = 0)
+        /// <summary>Gets the last node, or null if the list is empty.</summary>
+        public LockableLinkedListNode<T> Last
         {
-            this.ObjectLock.Lock(key, salt, distractionBefore, distractionAfter);
+            get
+            {
+                return this.items.Last?.Value;
+            }
         }
 
-        public bool Unlock(string reason, byte[] key, byte[] salt, int distractionBefore = 47)
-        {
-            return this.ObjectLock.Unlock(reason, key, salt, distractionBefore);
-        }
-        #endregion
+        void ICollection<T>.Add(T item) => this.AddLast(item);
 
-        public new void AddFirst(T value)
+        internal void SetValue(LockableLinkedListNode<T> node, T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddFirst(value);
+            using (this.BeginWrite())
+            {
+                if (node.List != this) throw new InvalidOperationException("The node no longer belongs to this list.");
+                node.Item = value;
+            }
         }
-        public new void AddLast(T value)
+
+        /// <summary>Inserts a node at the beginning of the list.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public LockableLinkedListNode<T> AddFirst(T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddLast(value);
+            var newNode = new LockableLinkedListNode<T>(value);
+            this.AddFirst(newNode);
+            return newNode;
         }
-        public new void AddAfter(LinkedListNode<T> node, LinkedListNode<T> newNode)
+
+        /// <summary>Inserts a node at the beginning of the list.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void AddFirst(LockableLinkedListNode<T> newNode)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddAfter(node, newNode);
+            using (this.BeginWrite())
+            {
+                ArgumentNullException.ThrowIfNull(newNode);
+                this.items.AddFirst(newNode.Link);
+            }
         }
-        public new void AddAfter(LinkedListNode<T> node, T value)
+
+        /// <summary>Inserts a node at the end of the list.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public LockableLinkedListNode<T> AddLast(T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddAfter(node, value);
+            var newNode = new LockableLinkedListNode<T>(value);
+            this.AddLast(newNode);
+            return newNode;
         }
-        public new void AddBefore(LinkedListNode<T> node, LinkedListNode<T> newNode)
+
+        /// <summary>Inserts a node at the end of the list.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void AddLast(LockableLinkedListNode<T> newNode)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddBefore(node, newNode);
+            using (this.BeginWrite())
+            {
+                ArgumentNullException.ThrowIfNull(newNode);
+                this.items.AddLast(newNode.Link);
+            }
         }
-        public new void AddBefore(LinkedListNode<T> node, T value)
+
+        /// <summary>Inserts a node immediately before the specified node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public LockableLinkedListNode<T> AddBefore(LockableLinkedListNode<T> node, T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.AddBefore(node, value);
+            var newNode = new LockableLinkedListNode<T>(value);
+            this.AddBefore(node, newNode);
+            return newNode;
         }
-        public new void Remove(T value)
+
+        /// <summary>Inserts a node immediately before the specified node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void AddBefore(LockableLinkedListNode<T> node, LockableLinkedListNode<T> newNode)
         {
-            this.ObjectLock.Lockcheck();
-            base.Remove(value);
+            using (this.BeginWrite())
+            {
+                ArgumentNullException.ThrowIfNull(node);
+                ArgumentNullException.ThrowIfNull(newNode);
+                this.items.AddBefore(node.Link, newNode.Link);
+            }
         }
-        public new void Remove(LinkedListNode<T> node)
+
+        /// <summary>Inserts a node immediately after the specified node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public LockableLinkedListNode<T> AddAfter(LockableLinkedListNode<T> node, T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.Remove(node);
+            var newNode = new LockableLinkedListNode<T>(value);
+            this.AddAfter(node, newNode);
+            return newNode;
         }
-        public new void RemoveFirst()
+
+        /// <summary>Inserts a node immediately after the specified node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void AddAfter(LockableLinkedListNode<T> node, LockableLinkedListNode<T> newNode)
         {
-            this.ObjectLock.Lockcheck();
-            base.RemoveFirst();
+            using (this.BeginWrite())
+            {
+                ArgumentNullException.ThrowIfNull(node);
+                ArgumentNullException.ThrowIfNull(newNode);
+                this.items.AddAfter(node.Link, newNode.Link);
+            }
         }
-        public new void RemoveLast()
+
+        /// <summary>Removes the first matching element and returns whether a match was found.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public bool Remove(T value)
         {
-            this.ObjectLock.Lockcheck();
-            base.RemoveLast();
+            using (this.BeginWrite())
+            {
+                var node = this.Find(value);
+                if (node == null) return false;
+
+                this.items.Remove(node.Link);
+                return true;
+            }
         }
-        public new void Clear()
+
+        /// <summary>Detaches the specified node from this list.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Remove(LockableLinkedListNode<T> node)
         {
-            this.ObjectLock.Lockcheck();
-            base.Clear();
+            using (this.BeginWrite())
+            {
+                ArgumentNullException.ThrowIfNull(node);
+                this.items.Remove(node.Link);
+            }
+        }
+
+        /// <summary>Removes the first node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void RemoveFirst()
+        {
+            using (this.BeginWrite())
+            {
+                this.items.RemoveFirst();
+            }
+        }
+
+        /// <summary>Removes the last node.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void RemoveLast()
+        {
+            using (this.BeginWrite())
+            {
+                this.items.RemoveLast();
+            }
+        }
+
+        /// <summary>Removes all elements.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Clear()
+        {
+            using (this.BeginWrite())
+            {
+                this.items.Clear();
+            }
+        }
+
+        /// <summary>Returns whether the collection contains the specified element.</summary>
+        public bool Contains(T item) => this.Find(item) != null;
+
+        /// <summary>Returns the first matching node, or null.</summary>
+        public LockableLinkedListNode<T> Find(T value)
+        {
+            for (var node = this.First; node != null; node = node.Next)
+            {
+                if (EqualityComparer<T>.Default.Equals(node.Value, value)) return node;
+            }
+            return null;
+        }
+
+        /// <summary>Returns the last matching node, or null.</summary>
+        public LockableLinkedListNode<T> FindLast(T value)
+        {
+            for (var node = this.Last; node != null; node = node.Previous)
+            {
+                if (EqualityComparer<T>.Default.Equals(node.Value, value)) return node;
+            }
+            return null;
+        }
+
+        /// <summary>Copies elements to the destination array in enumeration order.</summary>
+        public void CopyTo(T[] array, int arrayIndex)
+        {
+            ArgumentNullException.ThrowIfNull(array);
+            ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(arrayIndex, array.Length);
+            if (array.Length - arrayIndex < this.Count) throw new ArgumentException("Insufficient destination space.", nameof(array));
+
+            foreach (var node in this.items) array[arrayIndex++] = node.Value;
+        }
+
+        /// <summary>Returns an enumerator over the collection. Hold a protection scope to prevent concurrent changes.</summary>
+        public Enumerator GetEnumerator() => new(this.items);
+
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => this.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+
+        /// <summary>Enumerates values in node order without allocating an iterator for direct foreach loops.</summary>
+        public struct Enumerator : IEnumerator<T>
+        {
+            private LinkedList<LockableLinkedListNode<T>>.Enumerator nodes;
+
+            internal Enumerator(Storage items)
+            {
+                this.nodes = items.GetEnumerator();
+            }
+
+            /// <summary>Gets the value of the current node.</summary>
+            public T Current
+            {
+                get
+                {
+                    return this.nodes.Current is { } node ? node.Value : default;
+                }
+            }
+
+            object IEnumerator.Current
+            {
+                get
+                {
+                    if (this.nodes.Current == null) throw new InvalidOperationException();
+                    return this.nodes.Current.Value;
+                }
+            }
+
+            /// <summary>Advances to the next value. Structural changes invalidate the enumerator.</summary>
+            public bool MoveNext() => this.nodes.MoveNext();
+
+            /// <summary>Releases the enumerator.</summary>
+            public void Dispose() => this.nodes.Dispose();
+
+            void IEnumerator.Reset() => throw new NotSupportedException();
         }
     }
 }

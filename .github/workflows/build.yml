@@ -1,0 +1,31 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - name: Restore
+        run: dotnet restore System.Collections.Lockable.slnx
+      - name: Build and pack
+        run: dotnet build System.Collections.Lockable.slnx -c Release --no-restore -warnaserror
+      - name: Run NUnit tests
+        run: dotnet test UnitTests/UnitTests.csproj -c Release --no-build
+      - name: Build benchmarks
+        run: dotnet build Benchmarks/Benchmarks.csproj -c Release
+      - name: Verify benchmark execution
+        run: dotnet run --project Benchmarks/Benchmarks.csproj -c Release --no-build -- --filter "*" --job dry

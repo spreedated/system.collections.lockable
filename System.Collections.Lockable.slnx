@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="Benchmarks/Benchmarks.csproj" />
+  <Project Path="System.Collections.Lockable/System.Collections.Lockable.csproj" />
+  <Project Path="UnitTests/UnitTests.csproj" />
+</Solution>

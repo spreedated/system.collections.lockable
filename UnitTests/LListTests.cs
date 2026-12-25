@@ -1,139 +1,63 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.Collections.Lockable;
-using System.Text;
 
 namespace UnitTests
 {
     [TestFixture]
     public class LListTests
     {
-        private LockableList<string> testList;
-
-        [SetUp]
-        public void SetUp()
+        [Test]
+        public void LockedListRejectsDirectAndInterfaceWrites()
         {
-            this.testList = new();
+            var list = new LockableList<int> { 3, 1, 2 };
+            IList<int> viaInterface = list;
+            ICollection<int> collection = list;
+            var view = list.AsReadOnly();
+            list.Lock();
+
+            Assert.That(list, Is.Not.InstanceOf<List<int>>());
+            Assert.That(collection.IsReadOnly, Is.True);
+            Assert.Throws<InvalidOperationException>(() => list[0] = 4);
+            Assert.Throws<InvalidOperationException>(() => viaInterface[1] = 4);
+            Assert.Throws<InvalidOperationException>(() => collection.Add(4));
+            Assert.Throws<InvalidOperationException>(() => viaInterface.Insert(0, 4));
+            Assert.Throws<InvalidOperationException>(() => viaInterface.RemoveAt(0));
+            Assert.Throws<InvalidOperationException>(() => collection.Remove(1));
+            Assert.Throws<InvalidOperationException>(() => collection.Clear());
+            Assert.Throws<InvalidOperationException>(() => list.AddRange([4]));
+            Assert.Throws<InvalidOperationException>(() => list.InsertRange(1, [4]));
+            Assert.Throws<InvalidOperationException>(() => list.RemoveAll(_ => true));
+            Assert.Throws<InvalidOperationException>(() => list.RemoveRange(0, 1));
+            Assert.Throws<InvalidOperationException>(() => list.Reverse());
+            Assert.Throws<InvalidOperationException>(() => list.Reverse(0, 2));
+            Assert.Throws<InvalidOperationException>(() => list.Sort());
+            Assert.Throws<InvalidOperationException>(() => list.Sort(Comparer<int>.Default));
+            Assert.Throws<InvalidOperationException>(() => list.Sort((a, b) => a.CompareTo(b)));
+            Assert.Throws<InvalidOperationException>(() => list.Sort(0, 2, null));
+            Assert.Throws<InvalidOperationException>(() => list.Capacity = 50);
+            Assert.Throws<InvalidOperationException>(() => list.EnsureCapacity(50));
+            Assert.Throws<InvalidOperationException>(() => list.TrimExcess());
+            Assert.That(list[0], Is.EqualTo(3));
+            Assert.That(view, Is.EqualTo(new[] { 3, 1, 2 }));
+
+            list.Unlock();
+            Assert.That(collection.IsReadOnly, Is.False);
+            viaInterface[0] = 5;
+            list.Sort();
+            Assert.That(list.Remove(5), Is.True);
+            Assert.That(list.RemoveAll(x => x == 2), Is.EqualTo(1));
+            Assert.That(view, Is.EqualTo(new[] { 1 }));
         }
 
         [Test]
-        public void SimpleLock()
+        public void RangeOperationsHandleTheSameListAsInput()
         {
-            Assert.IsFalse(this.testList.IsLocked);
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Add("Hello");
-                this.testList.Add("World");
-                this.testList.Add("!");
-            });
-
-            this.testList.SimpleLock();
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            this.FailTamperprocess();
-
-            Assert.IsTrue(this.testList.SimpleUnlock(null));
-
-            this.NoThrowTamper();
-        }
-
-        [Test]
-        public void LockTests()
-        {
-            byte[] key = Encoding.UTF8.GetBytes("ThisIsASecret");
-            byte[] salt = Encoding.UTF8.GetBytes("RandomMe");
-
-            Assert.IsFalse(this.testList.IsLocked);
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Add("Hello");
-                this.testList.Add("World");
-                this.testList.Add("!");
-            });
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Lock(key, salt, distractionAfter: 5);
-            });
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.SimpleUnlock(null);
-            }, "Object is key locked");
-
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            this.FailTamperprocess();
-
-            Assert.IsFalse(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsNOTASecret"), Encoding.UTF8.GetBytes("RandomMe")));
-            Assert.IsTrue(this.testList.IsLocked);
-            this.FailTamperprocess();
-
-            Assert.IsFalse(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsASecret"), Encoding.UTF8.GetBytes("RandomMeNOT")));
-            Assert.IsTrue(this.testList.IsLocked);
-            this.FailTamperprocess();
-
-            Assert.IsTrue(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsASecret"), Encoding.UTF8.GetBytes("RandomMe")));
-            Assert.IsFalse(this.testList.IsLocked);
-
-            this.NoThrowTamper();
-
-            Assert.IsNull(this.testList.UnlockReason);
-
-            Assert.IsFalse(this.testList.Unlock("SomeReason", key, salt));
-
-            Assert.IsNull(this.testList.UnlockReason);
-        }
-
-        private void NoThrowTamper()
-        {
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Remove("Hello");
-            });
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Clear();
-            });
-        }
-
-        private void FailTamperprocess()
-        {
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Add("error");
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Remove("Hello");
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.TrimExcess();
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Clear();
-            });
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            if (this.testList != null && !this.testList.IsLocked)
-            {
-                this.testList.Clear();
-            }
+            var list = new LockableList<int> { 1, 2 };
+            list.AddRange(list);
+            list.InsertRange(1, list);
+            Assert.That(list, Is.EqualTo(new[] { 1, 1, 2, 1, 2, 2, 1, 2 }));
         }
     }
 }

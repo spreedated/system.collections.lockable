@@ -1,138 +1,91 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Collections.Lockable;
-using System.Text;
 
 namespace UnitTests
 {
     [TestFixture]
     public class LLinkListTests
     {
-        private LockableLinkedList<string> testList;
-
-        [SetUp]
-        public void SetUp()
-        {
-            this.testList = new();
-        }
-
         [Test]
-        public void SimpleLock()
+        public void EnumeratorYieldsValuesAndDetectsStructuralChanges()
         {
-            Assert.IsFalse(this.testList.IsLocked);
-
-            Assert.DoesNotThrow(() =>
+            LockableLinkedList<string> list = new([null, "two"]);
+            using (var iterator = list.GetEnumerator())
             {
-                this.testList.AddFirst("Hello");
-                this.testList.AddAfter(this.testList.First, "World");
-                this.testList.AddAfter(this.testList.First, "!");
-            });
-
-            this.testList.SimpleLock();
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            this.FailTamperprocess();
-
-            Assert.IsTrue(this.testList.SimpleUnlock(null));
-
-            this.NoThrowTamper();
-        }
-
-        [Test]
-        public void LockTests()
-        {
-            byte[] key = Encoding.UTF8.GetBytes("ThisIsASecret");
-            byte[] salt = Encoding.UTF8.GetBytes("RandomMe");
-
-            Assert.IsFalse(this.testList.IsLocked);
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.AddFirst("World");
-                this.testList.AddAfter(this.testList.First, "!");
-            });
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Lock(key, salt, distractionAfter: 5);
-            });
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.SimpleUnlock(null);
-            }, "Object is key locked");
-
-
-            Assert.IsTrue(this.testList.IsLocked);
-
-            this.FailTamperprocess();
-
-            Assert.IsFalse(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsNOTASecret"), Encoding.UTF8.GetBytes("RandomMe")));
-            Assert.IsTrue(this.testList.IsLocked);
-            this.FailTamperprocess();
-
-            Assert.IsFalse(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsASecret"), Encoding.UTF8.GetBytes("RandomMeNOT")));
-            Assert.IsTrue(this.testList.IsLocked);
-            this.FailTamperprocess();
-
-            Assert.IsTrue(this.testList.Unlock(null, Encoding.UTF8.GetBytes("ThisIsASecret"), Encoding.UTF8.GetBytes("RandomMe")));
-            Assert.IsFalse(this.testList.IsLocked);
-
-            this.NoThrowTamper();
-
-            Assert.IsNull(this.testList.UnlockReason);
-
-            Assert.IsFalse(this.testList.Unlock("SomeReason", key, salt));
-
-            Assert.IsNull(this.testList.UnlockReason);
-        }
-
-        private void NoThrowTamper()
-        {
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Remove("Hello");
-            });
-
-            Assert.DoesNotThrow(() =>
-            {
-                this.testList.Clear();
-            });
-        }
-
-        private void FailTamperprocess()
-        {
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.AddLast("error");
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Remove(this.testList.Last);
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Remove("Hello");
-            });
-
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                this.testList.Clear();
-            });
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            if (this.testList != null && !this.testList.IsLocked)
-            {
-                this.testList.Clear();
+                Assert.That(iterator.MoveNext(), Is.True);
+                Assert.That(iterator.Current, Is.Null);
+                Assert.That(iterator.MoveNext(), Is.True);
+                Assert.That(iterator.Current, Is.EqualTo("two"));
+                list.AddLast("three");
+                Assert.Throws<InvalidOperationException>(() => iterator.MoveNext());
             }
+
+            var boxed = ((IEnumerable)list).GetEnumerator();
+            Assert.Throws<InvalidOperationException>(() => _ = boxed.Current);
+            Assert.That(boxed.MoveNext(), Is.True);
+            Assert.That(boxed.Current, Is.Null);
+            Assert.That(boxed.MoveNext(), Is.True);
+            Assert.That(boxed.Current, Is.EqualTo("two"));
+        }
+
+        [Test]
+        public void ExistingNodesAndCollectionInterfacesRespectProtection()
+        {
+            var list = new LockableLinkedList<int>();
+            var first = list.AddFirst(1);
+            var last = list.AddAfter(first, 2);
+            ICollection<int> api = list;
+            list.Lock();
+
+            Assert.That(list, Is.Not.InstanceOf<LinkedList<int>>());
+            Assert.That(api.IsReadOnly, Is.True);
+            Assert.That(first.Next, Is.SameAs(last));
+            Assert.That(last.Previous, Is.SameAs(first));
+            Assert.That(list.Find(1), Is.SameAs(first));
+            Assert.That(list.FindLast(2), Is.SameAs(last));
+            Assert.Throws<InvalidOperationException>(() => first.Value = 3);
+            Assert.Throws<InvalidOperationException>(() => list.Last.Value = 3);
+            Assert.Throws<InvalidOperationException>(() => api.Add(3));
+            Assert.Throws<InvalidOperationException>(() => list.AddFirst(3));
+            Assert.Throws<InvalidOperationException>(() => list.AddLast(3));
+            Assert.Throws<InvalidOperationException>(() => list.AddBefore(last, 3));
+            Assert.Throws<InvalidOperationException>(() => list.AddAfter(first, 3));
+            Assert.Throws<InvalidOperationException>(() => list.RemoveFirst());
+            Assert.Throws<InvalidOperationException>(() => list.RemoveLast());
+            Assert.Throws<InvalidOperationException>(() => api.Remove(1));
+            Assert.Throws<InvalidOperationException>(() => list.Remove(last));
+            Assert.Throws<InvalidOperationException>(() => api.Clear());
+            Assert.That(list, Is.EqualTo(new[] { 1, 2 }));
+
+            list.Unlock();
+            first.Value = 3;
+            Assert.That(list.Remove(2), Is.True);
+            Assert.That(list.First.Value, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void TransferredNodeFollowsItsNewOwner()
+        {
+            var original = new LockableLinkedList<int>();
+            var node = original.AddFirst(1);
+            original.Remove(node);
+            original.Lock();
+            Assert.That(node.List, Is.Null);
+            node.Value = 2;
+
+            var destination = new LockableLinkedList<int>();
+            destination.AddLast(node);
+            using (destination.AcquireWriteProtection())
+            {
+                Assert.That(node.List, Is.SameAs(destination));
+                Assert.Throws<InvalidOperationException>(() => node.Value = 3);
+            }
+            destination.Clear();
+            Assert.That(node.List, Is.Null);
+            node.Value = 4;
         }
     }
 }

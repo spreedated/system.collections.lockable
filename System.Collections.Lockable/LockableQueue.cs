@@ -1,73 +1,136 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace System.Collections.Lockable
 {
-    public class LockableQueue<T> : Queue<T>, IObjectLockWritable
+    /// <summary>A first-in, first-out collection with reversible write protection.</summary>
+    /// <remarks>Writes throw InvalidOperationException while protected. Reads and enumeration are unsynchronized.</remarks>
+    [DebuggerDisplay("Count = {Count}, IsLocked = {IsLocked}")]
+    public sealed class LockableQueue<T> : ObjectLockWritable, IReadOnlyCollection<T>
     {
-        #region Inherit ObjectLock
-        private readonly ObjectLockWritable ObjectLock = new();
-        public bool IsLocked
+        private readonly Queue<T> items;
+
+        /// <summary>Creates an empty, writable collection.</summary>
+        public LockableQueue() => this.items = new();
+
+        /// <summary>Creates an empty collection with the specified initial capacity.</summary>
+        public LockableQueue(int capacity) => this.items = new(capacity);
+
+        /// <summary>Copies the sequence in enumeration order to a writable collection.</summary>
+        public LockableQueue(IEnumerable<T> collection)
+        {
+            this.items = new(collection.TryGetNonEnumeratedCount(out int count) ? count : 0);
+            foreach (var item in collection) this.items.Enqueue(item);
+        }
+
+        /// <summary>Gets the number of elements in the collection.</summary>
+        public int Count
         {
             get
             {
-                return this.ObjectLock.IsLocked;
+                return this.items.Count;
             }
         }
 
-        public string UnlockReason
+        /// <summary>Gets the number of elements that fit without resizing.</summary>
+        public int Capacity
         {
             get
             {
-                return this.ObjectLock.UnlockReason;
+                return this.items.Capacity;
             }
         }
-        public void SimpleLock()
+
+        /// <summary>Adds an element to the back of the queue.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Enqueue(T item)
         {
-            this.ObjectLock.SimpleLock();
+            using (this.BeginWrite())
+            {
+                this.items.Enqueue(item);
+            }
         }
 
-        public bool SimpleUnlock(string reason)
+        /// <summary>Removes and returns the front element.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public T Dequeue()
         {
-            return this.ObjectLock.SimpleUnlock(reason);
+            using (this.BeginWrite())
+            {
+                return this.items.Dequeue();
+            }
         }
 
-        public void Lock(byte[] key, byte[] salt, int distractionBefore = 47, int distractionAfter = 0)
+        /// <summary>Removes the front element and returns false if the queue is empty.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public bool TryDequeue([MaybeNullWhen(false)] out T result)
         {
-            this.ObjectLock.Lock(key, salt, distractionBefore, distractionAfter);
+            using (this.BeginWrite())
+            {
+                return this.items.TryDequeue(out result);
+            }
         }
 
-        public bool Unlock(string reason, byte[] key, byte[] salt, int distractionBefore = 47)
+        /// <summary>Removes all elements.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Clear()
         {
-            return this.ObjectLock.Unlock(reason, key, salt, distractionBefore);
+            using (this.BeginWrite())
+            {
+                this.items.Clear();
+            }
         }
-        #endregion
 
-        public new void Enqueue(T item)
+        /// <summary>Ensures room for at least the requested number of elements and returns the resulting capacity.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public int EnsureCapacity(int capacity)
         {
-            this.ObjectLock.Lockcheck();
-            base.Enqueue(item);
+            using (this.BeginWrite())
+            {
+                return this.items.EnsureCapacity(capacity);
+            }
         }
-        public new T Dequeue()
+
+        /// <summary>Reduces unused storage when possible.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void TrimExcess()
         {
-            this.ObjectLock.Lockcheck();
-            return base.Dequeue();
+            using (this.BeginWrite())
+            {
+                this.items.TrimExcess();
+            }
         }
-        public new void Clear()
+
+        /// <summary>Reduces unused storage when possible.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void TrimExcess(int capacity)
         {
-            this.ObjectLock.Lockcheck();
-            base.Clear();
+            using (this.BeginWrite())
+            {
+                this.items.TrimExcess(capacity);
+            }
         }
-        public new void TrimExcess()
-        {
-            this.ObjectLock.Lockcheck();
-            base.TrimExcess();
-        }
-#if NET5_0_OR_GREATER
-        public new void TryDequeue(out T result)
-        {
-            this.ObjectLock.Lockcheck();
-            base.TryDequeue(out result);
-        }
-#endif
+
+        /// <summary>Returns the next element without removing it.</summary>
+        public T Peek() => this.items.Peek();
+
+        /// <summary>Reads the next element without removing it and returns false if empty.</summary>
+        public bool TryPeek([MaybeNullWhen(false)] out T result) => this.items.TryPeek(out result);
+
+        /// <summary>Returns whether the collection contains the specified element.</summary>
+        public bool Contains(T item) => this.items.Contains(item);
+
+        /// <summary>Copies elements to the destination array in enumeration order.</summary>
+        public void CopyTo(T[] array, int arrayIndex) => this.items.CopyTo(array, arrayIndex);
+
+        /// <summary>Copies the elements to a new array in enumeration order.</summary>
+        public T[] ToArray() => this.items.ToArray();
+
+        /// <summary>Returns an enumerator over the collection. Hold a protection scope to prevent concurrent changes.</summary>
+        public Queue<T>.Enumerator GetEnumerator() => this.items.GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => this.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 }

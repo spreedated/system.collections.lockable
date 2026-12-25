@@ -1,73 +1,135 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace System.Collections.Lockable
 {
-    public class LockableStack<T> : Stack<T>, IObjectLockWritable
+    /// <summary>A last-in, first-out collection with reversible write protection.</summary>
+    /// <remarks>Writes throw InvalidOperationException while protected. Reads and enumeration are unsynchronized.</remarks>
+    [DebuggerDisplay("Count = {Count}, IsLocked = {IsLocked}")]
+    public sealed class LockableStack<T> : ObjectLockWritable, IReadOnlyCollection<T>
     {
-        #region Inherit ObjectLock
-        private readonly ObjectLockWritable ObjectLock = new();
-        public bool IsLocked
+        private readonly Stack<T> items;
+
+        /// <summary>Creates an empty, writable collection.</summary>
+        public LockableStack() => this.items = new();
+
+        /// <summary>Creates an empty collection with the specified initial capacity.</summary>
+        public LockableStack(int capacity) => this.items = new(capacity);
+
+        /// <summary>Pushes the elements in enumeration order, leaving the last one on top.</summary>
+        public LockableStack(IEnumerable<T> collection)
+        {
+            this.items = new(collection.TryGetNonEnumeratedCount(out int count) ? count : 0);
+            foreach (var item in collection) this.items.Push(item);
+        }
+
+        /// <summary>Gets the number of elements in the collection.</summary>
+        public int Count
         {
             get
             {
-                return this.ObjectLock.IsLocked;
+                return this.items.Count;
             }
         }
 
-        public string UnlockReason
+        /// <summary>Gets the number of elements that fit without resizing.</summary>
+        public int Capacity
         {
             get
             {
-                return this.ObjectLock.UnlockReason;
+                return this.items.Capacity;
             }
         }
-        public void SimpleLock()
+
+        /// <summary>Places an element on top of the stack.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Push(T item)
         {
-            this.ObjectLock.SimpleLock();
+            using (this.BeginWrite())
+            {
+                this.items.Push(item);
+            }
         }
 
-        public bool SimpleUnlock(string reason)
+        /// <summary>Removes and returns the top element.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public T Pop()
         {
-            return this.ObjectLock.SimpleUnlock(reason);
+            using (this.BeginWrite())
+            {
+                return this.items.Pop();
+            }
         }
 
-        public void Lock(byte[] key, byte[] salt, int distractionBefore = 47, int distractionAfter = 0)
+        /// <summary>Removes the top element and returns false if the stack is empty.</summary>
+        public bool TryPop([MaybeNullWhen(false)] out T result)
         {
-            this.ObjectLock.Lock(key, salt, distractionBefore, distractionAfter);
+            using (this.BeginWrite())
+            {
+                return this.items.TryPop(out result);
+            }
         }
 
-        public bool Unlock(string reason, byte[] key, byte[] salt, int distractionBefore = 47)
+        /// <summary>Removes all elements.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void Clear()
         {
-            return this.ObjectLock.Unlock(reason, key, salt, distractionBefore);
+            using (this.BeginWrite())
+            {
+                this.items.Clear();
+            }
         }
-        #endregion
 
-        public new T Pop()
+        /// <summary>Ensures room for at least the requested number of elements and returns the resulting capacity.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public int EnsureCapacity(int capacity)
         {
-            this.ObjectLock.Lockcheck();
-            return base.Pop();
+            using (this.BeginWrite())
+            {
+                return this.items.EnsureCapacity(capacity);
+            }
         }
-        public new void Push(T item)
+
+        /// <summary>Reduces unused storage when possible.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void TrimExcess()
         {
-            this.ObjectLock.Lockcheck();
-            base.Push(item);
+            using (this.BeginWrite())
+            {
+                this.items.TrimExcess();
+            }
         }
-        public new void Clear()
+
+        /// <summary>Reduces unused storage when possible.</summary>
+        /// <exception cref="InvalidOperationException">The collection is write-protected.</exception>
+        public void TrimExcess(int capacity)
         {
-            this.ObjectLock.Lockcheck();
-            base.Clear();
+            using (this.BeginWrite())
+            {
+                this.items.TrimExcess(capacity);
+            }
         }
-        public new void TrimExcess()
-        {
-            this.ObjectLock.Lockcheck();
-            base.TrimExcess();
-        }
-#if NET5_0_OR_GREATER
-        public new void TryPop(out T result)
-        {
-            this.ObjectLock.Lockcheck();
-            base.TryPop(out result);
-        }
-#endif
+
+        /// <summary>Returns the next element without removing it.</summary>
+        public T Peek() => this.items.Peek();
+
+        /// <summary>Reads the next element without removing it and returns false if empty.</summary>
+        public bool TryPeek([MaybeNullWhen(false)] out T result) => this.items.TryPeek(out result);
+
+        /// <summary>Returns whether the collection contains the specified element.</summary>
+        public bool Contains(T item) => this.items.Contains(item);
+
+        /// <summary>Copies elements to the destination array in enumeration order.</summary>
+        public void CopyTo(T[] array, int arrayIndex) => this.items.CopyTo(array, arrayIndex);
+
+        /// <summary>Copies the elements to a new array in enumeration order.</summary>
+        public T[] ToArray() => this.items.ToArray();
+
+        /// <summary>Returns an enumerator over the collection. Hold a protection scope to prevent concurrent changes.</summary>
+        public Stack<T>.Enumerator GetEnumerator() => this.items.GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => this.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
     }
 }

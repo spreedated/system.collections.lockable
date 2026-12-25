@@ -1,12 +1,12 @@
-﻿namespace System.Collections.Lockable
+namespace System.Collections.Lockable
 {
-    public interface IObjectLockWritable
+    /// <summary>Compatibility interface for the simple locking API. Prefer <see cref="ILockable"/> for new code.</summary>
+    public interface IObjectLockWritable : ILockable
     {
-        public bool IsLocked { get; }
-        public string UnlockReason { get; }
-        public void SimpleLock();
-        public bool SimpleUnlock(string reason);
-        public void Lock(byte[] key, byte[] salt, int distractionBefore = 47, int distractionAfter = 0);
-        public bool Unlock(string reason, byte[] key, byte[] salt, int distractionBefore = 47);
+        /// <summary>Enables manual protection, just like <see cref="ILockable.Lock"/>.</summary>
+        void SimpleLock();
+
+        /// <summary>Releases the manual lock and returns whether the instance was writable at that point.</summary>
+        bool SimpleUnlock(string reason);
     }
 }

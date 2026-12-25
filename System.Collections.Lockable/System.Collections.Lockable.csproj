@@ -1,24 +1,59 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net6.0;net48;net472;net461</TargetFrameworks>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <SignAssembly>True</SignAssembly>
     <AssemblyOriginatorKeyFile>nexn.snk</AssemblyOriginatorKeyFile>
-    <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">True</GeneratePackageOnBuild>
-    <Authors>Markus Wackermann</Authors>
+
+    <!-- NuGet identity -->
     <Company>neXn-Systems</Company>
-    <Description>Write-lockable collections, like List&lt;T&gt;, LinkedList&lt;T&gt;, etc.
-Lock a collection with a simple lock or HMAC SHA512.</Description>
-    <Copyright>2022 © Markus Wackermann</Copyright>
-    <PackageProjectUrl>https://github.com/spreedated/system.collections.lockable</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/spreedated/system.collections.lockable</RepositoryUrl>
+    <PackageId>LockableCollections</PackageId>
+    <Version>2.0.0</Version>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Title>System.Collections.Lockable</Title>
+    <Authors>Markus Wackermann</Authors>
+
+    <!-- Description -->
+    <Description>Reversible write protection for .NET lists, linked lists, dictionaries, sets, queues and stacks. Use manual locks or nested disposable scopes while retaining read access.</Description>
+
+    <!-- Discoverability -->
+    <PackageTags>
+      collection;lockable;lock;writelock
+    </PackageTags>
+
+    <!-- URLs -->
     <RepositoryType>git</RepositoryType>
-    <PackageTags>collection lockable lock writelock </PackageTags>
-    <NeutralLanguage>en</NeutralLanguage>
+    <PackageProjectUrl>https://github.com/spreedated/system.collections.lockable</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/spreedated/system.collections.lockable.git</RepositoryUrl>
+
+    <!-- License -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+
+    <!-- NuGet presentation -->
     <PackageIcon>logo.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+
+    <!-- Copyright -->
+    <Copyright>2022-2026 © Markus Wackermann</Copyright>
+
+    <!-- Packing -->
+    <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(OutputPath)</PackageOutputPath>
+
+    <!-- Symbols / debugging -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+
+    <!-- Reproducible builds / repository information -->
+    <Deterministic>true</Deterministic>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +65,8 @@ Lock a collection with a simple lock or HMAC SHA512.</Description>
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
+    <None Update="CHANGELOG.md" Pack="true" PackagePath="\" />
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>
